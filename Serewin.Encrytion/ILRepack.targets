@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0"
+         xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+    <!--
+      Debug / Release 都执行：
+      - 把主 EXE 与普通依赖 DLL 合并；
+      - 永远排除 Serewin.Encryption.Core.dll；
+      - 清理其它 DLL、PDB、XML、配置文件和多语言资源目录；
+      - 最终保留主 EXE 与 Core DLL。
+    -->
+    <Target Name="ILRepacker"
+            AfterTargets="Build"
+            Condition="'$(DesignTimeBuild)' != 'true'">
+
+        <ItemGroup>
+            <ILRepackInput Include="$(TargetPath)" />
+
+            <!-- Core DLL 是公开类库，不能被合并或删除。 -->
+            <ILRepackDependency Include="$(TargetDir)*.dll"
+                                Exclude="$(TargetDir)$(CoreLibraryFileName)" />
+
+            <ILRepackInput Include="@(ILRepackDependency)" />
+
+            <ILRepackSatelliteResource Include="$(TargetDir)**\*.resources.dll" />
+
+            <ILRepackCleanup Include="@(ILRepackDependency)" />
+            <ILRepackCleanup Include="@(ILRepackDependency->'%(RootDir)%(Directory)%(Filename).pdb')" />
+            <ILRepackCleanup Include="@(ILRepackDependency->'%(RootDir)%(Directory)%(Filename).xml')" />
+            <ILRepackCleanup Include="$(TargetDir)$(AssemblyName).pdb" />
+            <ILRepackCleanup Include="$(TargetDir)$(AssemblyName).xml" />
+            <ILRepackCleanup Include="$(TargetPath).config" />
+            <ILRepackCleanup Include="@(ILRepackSatelliteResource)" />
+        </ItemGroup>
+
+        <Message Importance="High"
+                 Text="ILRepack: 正在合并主程序依赖，并保留 $(CoreLibraryName).dll..." />
+
+        <ILRepack InputAssemblies="@(ILRepackInput)"
+                  OutputFile="$(TargetPath)"
+                  TargetKind="SameAsPrimaryAssembly"
+                  TargetPlatformVersion="v4"
+                  LibraryPath="$(TargetDir)"
+                  Parallel="true"
+                  DebugInfo="false"
+                  NoRepackRes="true" />
+
+        <Delete Files="@(ILRepackCleanup)"
+                TreatErrorsAsWarnings="true" />
+
+        <RemoveDir Directories="@(ILRepackSatelliteResource->'%(RootDir)%(Directory)')"
+                   Condition="'@(ILRepackSatelliteResource)' != ''" />
+
+        <Message Importance="High"
+                 Text="ILRepack: 完成，保留 $(TargetFileName) 和 $(CoreLibraryName).dll。" />
+    </Target>
+
+</Project>

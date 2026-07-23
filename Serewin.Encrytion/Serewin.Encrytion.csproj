@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0"
+         DefaultTargets="Build"
+         xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+    <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props"
+            Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+
+    <PropertyGroup>
+        <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+        <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+
+        <ProjectGuid>{0B888669-A030-4E23-8B90-FADCBB860424}</ProjectGuid>
+        <OutputType>Exe</OutputType>
+        <AppDesignerFolder>Properties</AppDesignerFolder>
+        <RootNamespace>Serewin</RootNamespace>
+        <AssemblyName>Serewin.EncrytionFormat</AssemblyName>
+        <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+        <FileAlignment>512</FileAlignment>
+        <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+        <LangVersion>8</LangVersion>
+
+        <!-- Parser.Config.Global.cs 单独生成的类库。 -->
+        <CoreLibraryName>Serewin.Encryption.Core</CoreLibraryName>
+        <CoreLibraryFileName>$(CoreLibraryName).dll</CoreLibraryFileName>
+
+        <!-- Debug 和 Release 共用同一个 ILRepack 流程。 -->
+        <ILRepackTargetsFile>$(MSBuildProjectDirectory)\ILRepack.targets</ILRepackTargetsFile>
+    </PropertyGroup>
+
+    <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+        <PlatformTarget>AnyCPU</PlatformTarget>
+        <DebugSymbols>true</DebugSymbols>
+        <DebugType>full</DebugType>
+        <Optimize>false</Optimize>
+        <OutputPath>bin\Debug\</OutputPath>
+        <DefineConstants>DEBUG;TRACE</DefineConstants>
+        <ErrorReport>prompt</ErrorReport>
+        <WarningLevel>4</WarningLevel>
+    </PropertyGroup>
+
+    <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+        <PlatformTarget>AnyCPU</PlatformTarget>
+        <DebugType>pdbonly</DebugType>
+        <Optimize>true</Optimize>
+        <OutputPath>bin\Release\</OutputPath>
+        <DefineConstants>TRACE</DefineConstants>
+        <ErrorReport>prompt</ErrorReport>
+        <WarningLevel>4</WarningLevel>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Reference Include="System" />
+        <Reference Include="System.Core" />
+        <Reference Include="System.Data" />
+        <Reference Include="System.Xml" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!--
+          仍作为 Compile 文件显示，方便编辑和 IntelliSense。
+          真正生成时，BuildCoreLibrary 会把它从主 EXE 编译项中移除。
+        -->
+        <Compile Include="Parser.Config.Global.cs">
+            <BuildAsCoreLibrary>true</BuildAsCoreLibrary>
+        </Compile>
+
+        <Compile Include="Program.cs" />
+        <Compile Include="Properties\AssemblyInfo.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="System.CommandLine" Version="2.0.10" />
+
+        <PackageReference Include="ILRepack.Lib.MSBuild.Task" Version="2.0.46">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+        </PackageReference>
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Include="ILRepack.targets" />
+    </ItemGroup>
+
+    <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+
+    <!--
+      一个项目内的第二次编译：
+      1. 取得标记为 BuildAsCoreLibrary 的源码；
+      2. 从主 EXE 的 Compile 列表中移除；
+      3. 单独生成 Serewin.Encryption.Core.dll；
+      4. 将该 DLL 加入主 EXE 的编译引用。
+    -->
+    <Target Name="BuildCoreLibrary"
+            AfterTargets="ResolveAssemblyReferences"
+            BeforeTargets="CoreCompile"
+            Condition="'$(DesignTimeBuild)' != 'true'">
+
+        <ItemGroup>
+            <CoreLibrarySource Include="@(Compile)"
+                               Condition="'%(Compile.BuildAsCoreLibrary)' == 'true'" />
+
+            <Compile Remove="@(CoreLibrarySource)" />
+        </ItemGroup>
+
+        <Error Condition="'@(CoreLibrarySource)' == ''"
+               Text="没有找到要生成到 $(CoreLibraryName).dll 的源码文件。" />
+
+        <Message Importance="High"
+                 Text="Core: 正在从 @(CoreLibrarySource) 生成 $(TargetDir)$(CoreLibraryFileName)..." />
+
+        <Csc Sources="@(CoreLibrarySource)"
+             References="@(ReferencePath)"
+             OutputAssembly="$(TargetDir)$(CoreLibraryFileName)"
+             TargetType="Library"
+             Platform="$(PlatformTarget)"
+             LangVersion="$(LangVersion)"
+             DefineConstants="$(DefineConstants)"
+             Optimize="$(Optimize)"
+             WarningLevel="$(WarningLevel)"
+             TreatWarningsAsErrors="$(TreatWarningsAsErrors)"
+             AllowUnsafeBlocks="$(AllowUnsafeBlocks)"
+             CheckForOverflowUnderflow="$(CheckForOverflowUnderflow)"
+             EmitDebugInformation="false"
+             DebugType="none" />
+
+        <ItemGroup>
+            <!-- 让 Program.cs 在本次主 EXE 编译中引用刚生成的 Core DLL。 -->
+            <ReferencePath Include="$(TargetDir)$(CoreLibraryFileName)">
+                <Aliases>global</Aliases>
+                <Private>false</Private>
+            </ReferencePath>
+
+            <!-- 让 Clean 能识别这个额外生成物。 -->
+            <FileWrites Include="$(TargetDir)$(CoreLibraryFileName)" />
+        </ItemGroup>
+    </Target>
+
+    <Target Name="CleanCoreLibrary"
+            AfterTargets="Clean">
+        <Delete Files="$(TargetDir)$(CoreLibraryFileName)"
+                TreatErrorsAsWarnings="true" />
+    </Target>
+
+</Project>
