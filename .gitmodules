@@ -1,0 +1,3 @@
+[submodule "EncryptionModule"]
+	path = EncryptionModule
+	url = https://github.com/Rainbow-SPY/Serewin.Encryption.git
